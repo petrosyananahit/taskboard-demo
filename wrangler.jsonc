@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "taskboard-demo",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "taskboard-demo", "database_id": "local-only-until-created", "migrations_dir": "migrations" }
+  ],
+  "ai": { "binding": "AI", "remote": true },
+  "ratelimits": [{ "name": "REQUESTS", "namespace_id": "1001", "simple": { "limit": 90, "period": 60 } }],
+  // Removes old visitor copies every night.
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": { "enabled": true }
+}
