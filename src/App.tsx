@@ -1,140 +1,140 @@
-import { useCallback, useEffect, useState } from "react";
-import { PROJECT, type Board, type Status, type Task, type TaskInput } from "../shared/types";
-import * as api from "./api";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { canEdit } from "../shared/rules";
+import { NO_FILTERS, type Filters, type Session, type Status } from "../shared/types";
+import { call } from "./api";
 import { Assistant } from "./Assistant";
-import { BoardView } from "./BoardView";
+import { Board } from "./Board";
 import { Dashboard } from "./Dashboard";
-import { Icon } from "./icons";
-import { positionFor } from "./position";
-import { TaskDialog } from "./TaskDialog";
+import { NewTask } from "./NewTask";
+import { Notifications } from "./Notifications";
+import { go, useRoute } from "./router";
+import { Sprints } from "./Sprints";
+import { Join, Start } from "./Start";
+import { TaskPanel } from "./TaskPanel";
+import { TeamPage } from "./TeamPage";
+import { Timeline } from "./Timeline";
+import { Avatar, ErrorNote, Icon } from "./ui";
+import { useProject } from "./useProject";
 
-type View = "board" | "dashboard";
-const VIEWS: { id: View; label: string }[] = [
-  { id: "board", label: "Board" },
-  { id: "dashboard", label: "Dashboard" },
-];
-const viewFromUrl = (): View => (location.hash === "#dashboard" ? "dashboard" : "board");
-const sorted = (tasks: Task[]) => [...tasks].sort((a, b) => a.position - b.position || a.id - b.id);
+const VIEWS = [["board", "Board"], ["timeline", "Timeline"], ["sprints", "Sprints"], ["dashboard", "Dashboard"]] as const;
 
 export function App() {
-  const [board, setBoard] = useState<Board | null>(null);
-  const [view, setView] = useState<View>(viewFromUrl);
-  const [editing, setEditing] = useState<{ task: Task | null; status: Status } | null>(null);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [notice, setNotice] = useState("");
-
-  const load = useCallback(() => {
-    setNotice("");
-    api.loadBoard().then(setBoard, (e: Error) => setNotice(e.message));
+  const route = useRoute();
+  const [session, setSession] = useState<Session | null>(null);
+  const [error, setError] = useState("");
+  const reload = useCallback(async () => {
+    try {
+      setSession(await call<Session>("GET", "/me"));
+      setError("");
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => void reload(), [reload]);
 
+  const [page, id = "", view = "board"] = route.parts;
+  const first = session?.teams.flatMap((t) => t.projects)[0];
+  const home = Boolean(session?.user) && page !== "p" && page !== "team" && page !== "join";
+  const target = home ? (first ? `/p/${first.id}/board` : session?.teams[0] ? `/team/${session.teams[0].id}` : null) : null;
   useEffect(() => {
-    const onHash = () => setView(viewFromUrl());
-    addEventListener("hashchange", onHash);
-    return () => removeEventListener("hashchange", onHash);
-  }, []);
+    if (target) go(target, true);
+  }, [target]);
 
-  const setTasks = (change: (tasks: Task[]) => Task[]) => setBoard((b) => b && { ...b, tasks: sorted(change(b.tasks)) });
-  const replace = (task: Task) => setTasks((all) => all.map((t) => (t.id === task.id ? task : t)));
+  if (!session) return <div className="mx-auto max-w-md p-8 text-center text-sm text-muted">{error ? <ErrorNote action={{ label: "Try again", run: () => void reload() }}>{error}</ErrorNote> : "Loading…"}</div>;
+  if (page === "join") return <Join token={id} session={session} reload={reload} />;
+  if (!session.user || !session.teams.length) return <Start session={session} reload={reload} googleFailed={route.error === "google"} />;
 
-  const move = async (id: number, status: Status, beforeId: number | null) => {
-    const before = board?.tasks.find((t) => t.id === id);
-    if (!board || !before) return;
-    const position = positionFor(board.tasks, id, status, beforeId);
-    // Show the move at once, and put the card back if saving fails.
-    replace({ ...before, status, position, completedOn: status === "done" ? (before.completedOn ?? board.today) : null });
-    setNotice("");
-    try {
-      replace(await api.updateTask(id, { status, position }));
-    } catch (e) {
-      replace(before);
-      setNotice(`The task was not moved. ${(e as Error).message}`);
-    }
-  };
+  const team = page === "team" ? session.teams.find((t) => t.id === id) : undefined;
+  return (
+    <Shell session={session} current={id} reload={reload}>
+      {(menu) =>
+        page === "p" ? <Workspace key={id} id={id} view={view} taskId={route.task} session={session} reloadSession={reload} menu={menu} />
+        : team ? <div className="min-w-0 flex-1"><header className="flex h-16 items-center border-b border-line bg-surface px-4 lg:hidden">{menu}</header><TeamPage key={team.id} team={team} userId={session.user!.id} reload={reload} /></div>
+        : page === "team" ? <div className="p-6"><ErrorNote action={{ label: "Go to my projects", run: () => go("/") }}>This team does not exist, or you are not in it.</ErrorNote></div>
+        : null
+      }
+    </Shell>
+  );
+}
 
-  const save = async (input: TaskInput) => {
-    const task = editing?.task;
-    if (task) {
-      const position = board && input.status !== task.status ? { position: positionFor(board.tasks, task.id, input.status, null) } : {};
-      replace(await api.updateTask(task.id, { ...input, ...position }));
-    } else {
-      const created = await api.createTask(input);
-      setTasks((all) => [...all, created]);
-    }
-    setEditing(null);
-  };
-
-  const remove = async () => {
-    const id = editing?.task?.id;
-    if (!id) return;
-    await api.deleteTask(id);
-    setTasks((all) => all.filter((t) => t.id !== id));
-    setEditing(null);
-  };
-
-  const reset = async () => {
-    if (!confirm("Put the sample tasks back? Your changes will be removed.")) return;
-    setNotice("");
-    try {
-      setBoard(await api.resetBoard());
-    } catch (e) {
-      setNotice((e as Error).message);
-    }
-  };
-
+function Shell({ session, current, reload, children }: { session: Session; current: string; reload: () => Promise<void>; children: (menu: ReactNode) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const link = (path: string, active: boolean, text: string) => (
+    <a href={path} aria-current={active ? "page" : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); setOpen(false); go(path); }} className={`flex min-h-10 items-center rounded-lg px-3 py-1.5 text-sm ${active ? "bg-accent-soft font-semibold text-accent-dark" : "hover:bg-page"}`}>{text}</a>
+  );
   return (
     <div className="flex min-h-dvh">
+      {open && <button aria-label="Close the menu" onClick={() => setOpen(false)} className="fixed inset-0 z-30 bg-ink/45 lg:hidden" />}
+      <nav aria-label="Projects" className={`z-40 flex h-dvh w-60 shrink-0 flex-col border-r border-line bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:left-0 lg:sticky lg:top-0 ${open ? "" : "max-lg:hidden"}`}>
+        <p className="flex h-16 shrink-0 items-center gap-2.5 px-5 font-semibold"><img src="/favicon.svg" alt="" className="size-7" /> Taskboard</p>
+        <div className="flex-1 space-y-6 overflow-y-auto px-2 py-2">
+          {session.teams.map((team) => (
+            <section key={team.id}>
+              <h2 className="px-3 pb-1 text-xs text-muted">{team.name}</h2>
+              {team.projects.map((p) => <div key={p.id}>{link(`/p/${p.id}/board`, p.id === current, p.name)}</div>)}
+              {link(`/team/${team.id}`, team.id === current, "Team and invites")}
+            </section>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 border-t border-line p-3 text-sm">
+          <Avatar name={session.user!.name} /> <span className="min-w-0 flex-1 truncate">{session.user!.name}</span>
+          <button onClick={() => void call("POST", "/sign-out").then(reload, reload).then(() => go("/"))} className="min-h-10 px-2 text-muted hover:text-ink">Sign out</button>
+        </div>
+      </nav>
+      <div className="flex min-w-0 flex-1">{children(<button aria-label="Open the menu" onClick={() => setOpen(true)} className="icon-btn -ml-2 lg:hidden"><Icon name="menu" className="size-5" /></button>)}</div>
+    </div>
+  );
+}
+
+interface WorkspaceProps { id: string; view: string; taskId: string | null; session: Session; reloadSession: () => Promise<void>; menu: ReactNode }
+function Workspace({ id, view, taskId, session, reloadSession, menu }: WorkspaceProps) {
+  const [signal, setSignal] = useState(0);
+  const api = useProject(id, () => setSignal((n) => n + 1));
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [adding, setAdding] = useState<Status | null>(null);
+  const [chat, setChat] = useState(false);
+  const { data } = api;
+  const openTask = (task: string) => go(`/p/${id}/${view}?task=${task}`);
+  const closeTask = () => go(`/p/${id}/${view}`);
+  const task = data?.tasks.find((t) => t.id === taskId);
+
+  if (api.lost) return <div className="flex-1 p-6"><ErrorNote action={{ label: "Go to my projects", run: () => void reloadSession().then(() => go("/")) }}>{api.error}</ErrorNote></div>;
+  if (!data) return <div className="flex-1 p-6 text-center text-sm text-muted">{api.error ? <ErrorNote action={{ label: "Try again", run: () => void api.load() }}>{api.error}</ErrorNote> : "Loading the project…"}</div>;
+
+  const others = data.members.filter((m) => api.online.includes(m.id) && m.id !== session.user!.id);
+  return (
+    <>
       <div className="min-w-0 flex-1">
-        <header className="border-b border-line bg-surface">
-          <div className="mx-auto flex max-w-[90rem] items-center gap-2 px-4 py-3 sm:gap-6 sm:px-6">
-            <p className="flex items-center gap-2.5 font-semibold">
-              <img src="/favicon.svg" alt="" className="size-7" /> <span className="max-sm:sr-only">Taskboard</span>
-            </p>
-            <nav aria-label="Views" className="flex gap-1">
-              {VIEWS.map(({ id, label }) => (
-                <a key={id} href={`#${id}`} aria-current={view === id ? "page" : undefined} className={`inline-flex h-10 items-center rounded-lg px-3 text-sm font-semibold ${view === id ? "bg-accent-soft text-accent-dark" : "text-muted hover:text-ink"}`}>
-                  {label}
-                </a>
-              ))}
-            </nav>
-            <button onClick={() => setChatOpen(!chatOpen)} aria-expanded={chatOpen} className="btn-quiet ml-auto">
-              <Icon name="chat" /> Ask AI
-            </button>
+        <header className="border-b border-line bg-surface px-4 sm:px-6">
+          <div className="flex min-h-16 items-center gap-2 pt-4 pb-1">
+            {menu}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-lg font-semibold tracking-tight">{data.project.name}</h1>
+              <p className="truncate text-sm text-muted max-sm:hidden">{data.project.goal}</p>
+            </div>
+            {others.length > 0 && <div aria-label="Online now" role="group" className="flex gap-1">{others.slice(0, 4).map((m) => <Avatar key={m.id} name={m.name} online />)}{others.length > 4 && <span className="self-center text-xs text-muted">+{others.length - 4}</span>}</div>}
+            <Notifications signal={signal} />
+            <button onClick={() => setChat(!chat)} aria-expanded={chat} aria-label="Ask AI" className="btn-quiet max-sm:px-3"><Icon name="spark" /> <span className="max-sm:hidden">Ask AI</span></button>
+            {canEdit(data.role) && <button onClick={() => setAdding("todo")} aria-label="Add task" className="btn-main max-sm:px-3"><Icon name="plus" /> <span className="max-sm:hidden">Add task</span></button>}
           </div>
+          <nav aria-label="Views" className="-mb-px flex gap-5">
+            {VIEWS.map(([name, label]) => (
+              <a key={name} href={`/p/${id}/${name}`} aria-current={view === name ? "page" : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go(`/p/${id}/${name}`); }} className={`flex h-11 items-center border-b-2 text-sm font-semibold ${view === name ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`}>{label}</a>
+            ))}
+          </nav>
         </header>
-
-        <main className="mx-auto max-w-[90rem] px-4 py-6 sm:px-6">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight">{PROJECT.name}</h1>
-              <p className="mt-0.5 text-sm text-muted">{PROJECT.goal}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button onClick={() => void reset()} disabled={!board} className="btn-quiet"><Icon name="reset" /> Reset sample</button>
-              <button onClick={() => setEditing({ task: null, status: "todo" })} disabled={!board} className="btn-main"><Icon name="plus" /> Add task</button>
-            </div>
-          </div>
-
-          {notice && (
-            <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-alert-soft px-4 py-3 text-sm text-alert">
-              {notice}
-              <button onClick={board ? () => setNotice("") : load} className="min-h-8 font-semibold underline">{board ? "Dismiss" : "Try again"}</button>
-            </div>
-          )}
-
-          {!board && !notice && <p className="py-20 text-center text-sm text-muted">Loading the board…</p>}
-          {board && view === "board" && (
-            <BoardView tasks={board.tasks} today={board.today} onOpen={(task) => setEditing({ task, status: task.status })} onAdd={(status) => setEditing({ task: null, status })} onMove={(...args) => void move(...args)} />
-          )}
-          {board && view === "dashboard" && <Dashboard tasks={board.tasks} today={board.today} onOpen={(task) => setEditing({ task, status: task.status })} />}
-
-          <p className="mt-8 text-xs text-muted">This is a demo with sample data. Only you see your changes, and they are deleted after 3 days.</p>
+        <main className="px-4 py-5 sm:px-6">
+          {!api.connected && <p role="status" className="mb-4 text-sm text-muted">Live updates are paused. Connecting again…</p>}
+          {api.error && <div className="sticky top-3 z-20 mb-4 rounded-lg shadow-lg"><ErrorNote action={{ label: "Dismiss", run: api.clearError }}>{api.error}</ErrorNote></div>}
+          {view === "timeline" ? <Timeline api={api} data={data} onOpen={openTask} />
+            : view === "sprints" ? <Sprints api={api} data={data} onOpen={openTask} />
+            : view === "dashboard" ? <Dashboard data={data} onOpen={openTask} />
+            : <Board api={api} data={data} filters={filters} setFilters={setFilters} onOpen={openTask} onAdd={setAdding} />}
         </main>
       </div>
-
-      {chatOpen && <Assistant onClose={() => setChatOpen(false)} />}
-      {editing && <TaskDialog {...editing} onClose={() => setEditing(null)} onSave={save} onDelete={remove} />}
-    </div>
+      {chat && <Assistant api={api} data={data} onClose={() => setChat(false)} />}
+      {adding && <NewTask data={data} status={adding} onCreate={api.create} onClose={() => setAdding(null)} />}
+      {task && <TaskPanel key={task.id} api={api} data={data} task={task} userId={session.user!.id} onOpen={openTask} onClose={closeTask} />}
+    </>
   );
 }

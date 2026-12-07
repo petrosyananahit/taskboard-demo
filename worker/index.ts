@@ -1,149 +1,74 @@
-import { Hono, type Context } from "hono";
-import { getCookie, setCookie } from "hono/cookie";
+import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { addDays, toDay } from "../shared/dates";
-import { LIMITS, type Board } from "../shared/types";
-import { eventsToText, MODEL, systemPrompt } from "./assistant";
-import * as store from "./store";
-import { InputError, parseChat, parseNewTask, parsePatch } from "./validate";
+import { RuleError } from "../shared/rules";
+import type { Notification } from "../shared/types";
+import { account, findUser } from "./account";
+import { DAY_MS, DEMO_DAYS, fail, hash, signedIn, type App, type Env } from "./app";
+import { project } from "./project";
+import { team } from "./team";
 
-interface Env {
-  DB: D1Database;
-  AI: Ai;
-  REQUESTS: RateLimit;
-}
-type App = { Bindings: Env; Variables: { workspace: string; visitor: string; today: string } };
+export { Room } from "./room";
 
-const COOKIE = "taskboard";
-const KEEP_DAYS = 3;
-/** Per day. Together they keep the demo inside Cloudflare's free plan. */
-const DAILY = { newBoards: 500, newBoardsPerVisitor: 10, questions: 300, questionsPerVisitor: 20 };
-
-const app = new Hono<App>();
-
-const fail = (status: 400 | 404 | 409 | 429 | 503, message: string) => new HTTPException(status, { message });
+const app = new Hono<App>().basePath("/api");
 
 app.onError((error, c) => {
-  if (error instanceof InputError) return c.json({ error: error.message }, 400);
+  if (error instanceof RuleError) return c.json({ error: error.message }, 400);
   if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
   console.error(error);
   return c.json({ error: "Something went wrong. Try again in a moment." }, 500);
 });
 
-app.use("/api/*", async (c, next) => {
+app.use(async (c, next) => {
   const today = toDay(Date.now());
   // The address itself is never stored, only a short hash that changes every day.
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${today}:${c.req.header("cf-connecting-ip") ?? "local"}`));
-  const visitor = [...new Uint8Array(hash).slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const visitor = (await hash(`${today}:${c.req.header("cf-connecting-ip") ?? "local"}`)).slice(0, 24);
   const { success } = await c.env.REQUESTS.limit({ key: visitor });
   if (!success) throw fail(429, "Too many requests. Wait a minute and try again.");
+  // Another website must not be able to change anything with the visitor's cookie.
+  const origin = c.req.header("origin");
+  if (c.req.method !== "GET" && origin && origin !== new URL(c.req.url).origin) throw fail(403, "Not allowed.");
   c.set("today", today);
   c.set("visitor", visitor);
+  c.set("user", await findUser(c));
   await next();
-  c.header("Cache-Control", "no-store");
+  if (c.res.status !== 101) c.header("Cache-Control", "no-store");
 });
 
-/** Every visitor works in a private copy of the sample data. */
-async function findWorkspace(c: Context<App>) {
-  const id = getCookie(c, COOKIE);
-  return id && /^[0-9a-f-]{36}$/.test(id) && (await store.workspaceExists(c.env.DB, id)) ? id : null;
-}
+app.route("/", account);
+app.route("/", team);
+app.route("/projects", project);
 
-app.get("/api/board", async (c) => {
-  const { DB } = c.env;
-  const today = c.get("today");
-  let workspace = await findWorkspace(c);
-  if (!workspace) {
-    if (!(await store.takeFromLimit(DB, today, `board:${c.get("visitor")}`, DAILY.newBoardsPerVisitor)))
-      throw fail(429, "You opened many new boards today. Come back tomorrow.");
-    if (!(await store.takeFromLimit(DB, today, "board", DAILY.newBoards)))
-      throw fail(429, "The demo has reached its limit for today. Come back tomorrow.");
-    workspace = crypto.randomUUID();
-    await store.createWorkspace(DB, workspace, Date.now(), today);
-    setCookie(c, COOKIE, workspace, {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: new URL(c.req.url).protocol === "https:",
-      path: "/",
-      maxAge: KEEP_DAYS * 86_400,
-    });
-  }
-  return c.json<Board>({ today, tasks: await store.listTasks(DB, workspace) });
+app.get("/notifications", async (c) => {
+  // A person who left a team no longer sees its tasks.
+  const { results } = await c.env.DB.prepare(
+    `SELECT n.id, n.kind, a.name AS actor, t.project_id AS projectId, t.id AS taskId, t.title, n.is_read, n.created_at AS at
+     FROM notifications n JOIN tasks t ON t.id = n.task_id JOIN projects p ON p.id = t.project_id
+     JOIN members m ON m.team_id = p.team_id AND m.user_id = n.user_id LEFT JOIN users a ON a.id = n.actor_id
+     WHERE n.user_id = ? ORDER BY n.created_at DESC LIMIT 30`,
+  )
+    .bind(signedIn(c).id)
+    .all<Omit<Notification, "read"> & { is_read: number }>();
+  return c.json(results.map(({ is_read, ...n }): Notification => ({ ...n, read: is_read === 1 })));
 });
-
-app.use("/api/*", async (c, next) => {
-  const workspace = await findWorkspace(c);
-  if (!workspace) throw fail(409, "Your copy of the board has expired. Reload the page to get a new one.");
-  c.set("workspace", workspace);
-  await next();
-});
-
-const body = async (c: Context<App>): Promise<unknown> => {
-  if (!c.req.header("content-type")?.startsWith("application/json")) throw fail(400, "Send the data as JSON.");
-  return c.req.json().catch(() => {
-    throw fail(400, "The data is not valid JSON.");
-  });
-};
-const taskId = (c: Context<App>) => {
-  const id = Number(c.req.param("id"));
-  if (!Number.isSafeInteger(id) || id < 1) throw fail(404, "This task does not exist any more.");
-  return id;
-};
-
-app.post("/api/tasks", async (c) => {
-  const input = parseNewTask(await body(c));
-  const tasks = await store.listTasks(c.env.DB, c.get("workspace"));
-  if (tasks.length >= LIMITS.tasks) throw fail(409, `The demo holds up to ${LIMITS.tasks} tasks. Delete one first.`);
-  return c.json(await store.addTask(c.env.DB, c.get("workspace"), input, c.get("today")), 201);
-});
-
-app.patch("/api/tasks/:id", async (c) => {
-  const task = await store.updateTask(c.env.DB, c.get("workspace"), taskId(c), parsePatch(await body(c)), c.get("today"));
-  if (!task) throw fail(404, "This task does not exist any more.");
-  return c.json(task);
-});
-
-app.delete("/api/tasks/:id", async (c) => {
-  if (!(await store.deleteTask(c.env.DB, c.get("workspace"), taskId(c)))) throw fail(404, "This task does not exist any more.");
+app.post("/notifications/read", async (c) => {
+  await c.env.DB.prepare("UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0").bind(signedIn(c).id).run();
   return c.body(null, 204);
 });
 
-app.post("/api/reset", async (c) => {
-  await store.resetWorkspace(c.env.DB, c.get("workspace"), c.get("today"));
-  return c.json<Board>({ today: c.get("today"), tasks: await store.listTasks(c.env.DB, c.get("workspace")) });
-});
-
-app.post("/api/chat", async (c) => {
-  const { DB, AI } = c.env;
-  const today = c.get("today");
-  const messages = parseChat(await body(c));
-  if (!(await store.takeFromLimit(DB, today, `chat:${c.get("visitor")}`, DAILY.questionsPerVisitor)))
-    throw fail(429, `The demo answers ${DAILY.questionsPerVisitor} questions a day for each visitor. Come back tomorrow.`);
-  if (!(await store.takeFromLimit(DB, today, "chat", DAILY.questions)))
-    throw fail(429, "The assistant has reached its limit for today. The board still works.");
-
-  const tasks = await store.listTasks(DB, c.get("workspace"));
-  try {
-    const stream = (await AI.run(MODEL, {
-      messages: [{ role: "system", content: systemPrompt(tasks, today) }, ...messages],
-      stream: true,
-      max_tokens: 500,
-      temperature: 0.3,
-      chat_template_kwargs: { enable_thinking: false },
-    } as never)) as unknown as ReadableStream<Uint8Array>;
-    return new Response(stream.pipeThrough(eventsToText()), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
-  } catch (error) {
-    console.error("assistant", error);
-    throw fail(503, "The assistant is not available right now. The board still works.");
-  }
-});
-
-app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
+app.notFound((c) => c.json({ error: "Not found" }, 404));
 
 export default {
   fetch: app.fetch,
-  async scheduled(_event, env) {
+  /** Every night: demo teams older than three days, their guests, old sign-ins and counters. */
+  async scheduled(_event, { DB }) {
     const now = Date.now();
-    await store.removeOldData(env.DB, now - KEEP_DAYS * 86_400_000, addDays(toDay(now), -2));
+    await DB.batch([
+      DB.prepare("DELETE FROM teams WHERE is_demo = 1 AND created_at < ?").bind(now - DEMO_DAYS * DAY_MS),
+      DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
+      DB.prepare("DELETE FROM invites WHERE expires_at < ?").bind(now),
+      DB.prepare("DELETE FROM users WHERE google_id IS NULL AND created_at < ? AND id NOT IN (SELECT user_id FROM members)").bind(now - DEMO_DAYS * DAY_MS),
+      DB.prepare("DELETE FROM usage WHERE day < ?").bind(addDays(toDay(now), -2)),
+    ]);
   },
 } satisfies ExportedHandler<Env>;

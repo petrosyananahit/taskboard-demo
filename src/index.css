@@ -15,6 +15,12 @@
   --color-accent-soft: #dcebe5;
   --color-alert: #a8321a;
   --color-alert-soft: #fbe9e4;
+  --color-label-green: #2f8f5b;
+  --color-label-blue: #2f6fc4;
+  --color-label-amber: #b97a0a;
+  --color-label-rose: #c93f5e;
+  --color-label-violet: #7a54c7;
+  --color-label-slate: #64748b;
 }
 
 @layer base {
@@ -23,6 +29,8 @@
   button, [role="button"], select { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  /* Text boxes grow with their text, so nobody needs the grey corner to resize them. */
+  textarea { resize: none; field-sizing: content; max-height: 24rem; }
   dialog::backdrop { background: rgb(22 33 29 / 0.45); }
 }
 
@@ -31,7 +39,22 @@
 @utility btn-quiet { @apply btn border border-line bg-surface text-ink hover:bg-page; }
 @utility field { @apply w-full rounded-lg border border-control bg-surface px-3 text-base text-ink sm:text-sm; }
 @utility label { @apply mb-1.5 block text-sm font-semibold; }
+@utility btn-danger { @apply btn text-alert hover:bg-alert-soft; }
+@utility icon-btn { @apply grid size-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-page hover:text-ink; }
 @utility card { @apply rounded-xl border border-line bg-surface; }
+
+/* Browsers put the arrow of a dropdown at its very edge, so it is drawn here. Outside the layers, to win over the padding classes. */
+select {
+  appearance: none;
+  padding-inline: 0.75rem 2rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2352615b' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.25 8 10.25 12 6.25'/%3E%3C/svg%3E");
+  background-position: right 0.625rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+}
+input[type="date"] { padding-inline: 0.75rem; }
+input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.6; cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
