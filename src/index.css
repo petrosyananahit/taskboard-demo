@@ -59,6 +59,8 @@
   button, [role="button"], select { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  /* On the border of a field, so there are not two frames. */
+  :is(input:not([type="checkbox"]), select, textarea):focus-visible { outline-offset: -1px; }
   /* Text boxes grow with their text, so nobody needs the grey corner to resize them. */
   textarea { resize: none; field-sizing: content; max-height: 24rem; }
   dialog::backdrop { background: var(--color-shade); }
@@ -86,6 +88,7 @@ select {
 input[type="date"] { padding-inline: 0.75rem; }
 input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.6; cursor: pointer; }
 
+:root[data-switching] * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }

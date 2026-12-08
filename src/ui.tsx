@@ -14,6 +14,8 @@ const paths = {
   lock: "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3",
   check: "M5 12.5l4.5 4.5L19 7.5",
   list: "M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01",
+  sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
+  moon: "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2z",
   spark: "M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z",
 };
 export const Icon = ({ name, className = "size-4" }: { name: keyof typeof paths; className?: string }) => (
