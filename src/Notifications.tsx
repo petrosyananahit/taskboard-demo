@@ -23,7 +23,7 @@ export function Notifications({ signal }: { signal: number }) {
     <div className="relative">
       <button aria-label={unread ? `Notifications, ${unread} new` : "Notifications"} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} className="icon-btn relative">
         <Icon name="bell" className="size-5" />
-        {unread > 0 && <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] font-semibold text-white">{unread}</span>}
+        {unread > 0 && <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] font-semibold text-on-fill">{unread}</span>}
       </button>
       <Popover open={open} onClose={close} className="top-full right-0 mt-1 max-h-96 w-[min(22rem,calc(100vw-2rem))] overflow-y-auto max-sm:fixed max-sm:top-16 max-sm:right-4">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Notifications</h2>

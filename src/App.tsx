@@ -12,6 +12,7 @@ import { Sprints } from "./Sprints";
 import { Join, Start } from "./Start";
 import { TaskPanel } from "./TaskPanel";
 import { TeamPage } from "./TeamPage";
+import { ThemeChoice } from "./ThemeChoice";
 import { Timeline } from "./Timeline";
 import { Avatar, ErrorNote, Icon } from "./ui";
 import { useProject } from "./useProject";
@@ -64,7 +65,7 @@ function Shell({ session, current, reload, children }: { session: Session; curre
   );
   return (
     <div className="flex min-h-dvh">
-      {open && <button aria-label="Close the menu" onClick={() => setOpen(false)} className="fixed inset-0 z-30 bg-ink/45 lg:hidden" />}
+      {open && <button aria-label="Close the menu" onClick={() => setOpen(false)} className="fixed inset-0 z-30 bg-shade lg:hidden" />}
       <nav aria-label="Projects" className={`z-40 flex h-dvh w-60 shrink-0 flex-col border-r border-line bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:left-0 lg:sticky lg:top-0 ${open ? "" : "max-lg:hidden"}`}>
         <p className="flex h-16 shrink-0 items-center gap-2.5 px-5 font-semibold"><img src="/favicon.svg" alt="" className="size-7" /> Taskboard</p>
         <div className="flex-1 space-y-6 overflow-y-auto px-2 py-2">
@@ -76,7 +77,8 @@ function Shell({ session, current, reload, children }: { session: Session; curre
             </section>
           ))}
         </div>
-        <div className="flex items-center gap-2 border-t border-line p-3 text-sm">
+        <div className="px-5 py-3"><ThemeChoice /></div>
+        <div className="flex items-center gap-2 border-t border-line py-3 pr-3 pl-5 text-sm">
           <Avatar name={session.user!.name} /> <span className="min-w-0 flex-1 truncate">{session.user!.name}</span>
           <button onClick={() => void call("POST", "/sign-out").then(reload, reload).then(() => go("/"))} className="min-h-10 px-2 text-muted hover:text-ink">Sign out</button>
         </div>

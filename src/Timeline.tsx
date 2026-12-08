@@ -109,7 +109,7 @@ export function Timeline({ api, data, onOpen }: { api: ProjectApi; data: Project
                     </div>
                   );
                 })}
-                {days.map((d) => <span key={d} className={`absolute bottom-1 grid size-6 place-items-center rounded-full tabular-nums ${d === today ? "bg-accent font-semibold text-white" : ""}`} style={{ left: x(d) + (DAY - 24) / 2 }}>{Number(d.slice(8))}</span>)}
+                {days.map((d) => <span key={d} className={`absolute bottom-1 grid size-6 place-items-center rounded-full tabular-nums ${d === today ? "bg-accent font-semibold text-on-fill" : ""}`} style={{ left: x(d) + (DAY - 24) / 2 }}>{Number(d.slice(8))}</span>)}
               </div>
               <div className="relative" style={{ height: rows.length * ROW }}>
                 {days.filter(isWeekend).map((d) => <div key={d} className="absolute inset-y-0 bg-page" style={{ left: x(d), width: DAY }} />)}
@@ -143,7 +143,7 @@ export function Timeline({ api, data, onOpen }: { api: ProjectApi; data: Project
                         className={`size-full touch-none rounded-md ${editable ? "cursor-grab active:cursor-grabbing" : ""} ${t.status === "done" ? "bg-control" : late ? "bg-alert" : t.status === "todo" ? "border-2 border-accent bg-accent-soft" : "bg-accent"} ${moving ? "opacity-70" : ""}`}
                       />
                       {editable && t.status !== "done" && <span {...handlers(t, "end")} className="absolute inset-y-0 -right-1.5 w-3.5 cursor-ew-resize touch-none" />}
-                      {moving && <span className="pointer-events-none absolute top-1/2 left-full ml-3 -translate-y-1/2 rounded bg-ink px-2 py-0.5 text-xs whitespace-nowrap text-white">{shortDay(startOf(now))} to {shortDay(endOf(now))}</span>}
+                      {moving && <span className="pointer-events-none absolute top-1/2 left-full ml-3 -translate-y-1/2 rounded bg-ink px-2 py-0.5 text-xs whitespace-nowrap text-surface">{shortDay(startOf(now))} to {shortDay(endOf(now))}</span>}
                     </div>
                   );
                 })}

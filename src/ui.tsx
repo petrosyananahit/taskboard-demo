@@ -24,7 +24,7 @@ export const Icon = ({ name, className = "size-4" }: { name: keyof typeof paths;
 
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 export const Avatar = ({ name, online }: { name: string; online?: boolean }) => (
-  <span title={online ? `${name}, online` : name} className="relative grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-[0.6875rem] font-semibold text-ink">
+  <span title={online ? `${name}, online` : name} className="relative grid size-7 shrink-0 place-items-center rounded-full bg-avatar text-[0.6875rem] font-semibold text-ink">
     <span aria-hidden="true">{initials(name)}</span>
     <span className="sr-only">{name}{online ? ", online" : ""}</span>
     {online && <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface bg-accent" />}

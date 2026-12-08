@@ -48,7 +48,7 @@ export function TaskPanel({ api, data, task, userId, onOpen, onClose }: Props) {
           <span className="text-sm text-muted tabular-nums">{key}</span>
           <span className="flex items-center gap-1">
             {editable && (
-              <button onClick={() => (confirming ? void run(() => api.remove(task.id)).then((ok) => ok && onClose()) : setConfirming(true))} onBlur={() => setConfirming(false)} className={confirming ? "btn bg-alert text-white" : "btn-danger"}>
+              <button onClick={() => (confirming ? void run(() => api.remove(task.id)).then((ok) => ok && onClose()) : setConfirming(true))} onBlur={() => setConfirming(false)} className={confirming ? "btn bg-alert text-on-fill" : "btn-danger"}>
                 {confirming ? "Yes, delete it" : "Delete"}
               </button>
             )}

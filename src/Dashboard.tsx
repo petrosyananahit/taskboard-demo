@@ -86,7 +86,7 @@ function CompletedChart({ days }: { days: { day: string; count: number }[] }) {
                   <button key={d.day} aria-label={`${longDay(d.day)}: ${count(d.count, "task")} completed`} onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(null)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} className="relative flex h-full min-w-0 flex-1 items-end justify-center">
                     <span className={`mx-px w-full max-w-6 rounded-t ${active === i ? "bg-accent-dark" : "bg-accent"}`} style={{ height: `${(d.count / max) * 100}%` }} />
                     {active === i && (
-                      <span className={`pointer-events-none absolute bottom-full z-10 mb-1 rounded-lg bg-ink px-3 py-1.5 text-left text-xs whitespace-nowrap text-white ${i < 3 ? "left-0" : i > days.length - 4 ? "right-0" : ""}`}>
+                      <span className={`pointer-events-none absolute bottom-full z-10 mb-1 rounded-lg bg-ink px-3 py-1.5 text-left text-xs whitespace-nowrap text-surface ${i < 3 ? "left-0" : i > days.length - 4 ? "right-0" : ""}`}>
                         <strong>{count(d.count, "task")}</strong>, {longDay(d.day)}
                       </span>
                     )}

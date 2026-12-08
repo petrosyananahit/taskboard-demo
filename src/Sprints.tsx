@@ -69,7 +69,7 @@ export function Sprints({ api, data, onOpen }: { api: ProjectApi; data: ProjectD
 
 function DeleteSprint({ sprint, onDelete }: { sprint: Sprint; onDelete: () => void }) {
   const [sure, setSure] = useState(false);
-  return <button onClick={() => (sure ? onDelete() : setSure(true))} onBlur={() => setSure(false)} aria-label={sure ? undefined : `Delete ${sprint.name}`} className={sure ? "btn bg-alert text-white" : "btn px-0 text-alert hover:underline"}>{sure ? "Delete it, keep the tasks" : "Delete"}</button>;
+  return <button onClick={() => (sure ? onDelete() : setSure(true))} onBlur={() => setSure(false)} aria-label={sure ? undefined : `Delete ${sprint.name}`} className={sure ? "btn bg-alert text-on-fill" : "btn px-0 text-alert hover:underline"}>{sure ? "Delete it, keep the tasks" : "Delete"}</button>;
 }
 
 function TaskList({ items, data, onOpen, onSprint }: { items: Task[]; data: ProjectData; onOpen: (id: string) => void; onSprint?: (task: Task, sprintId: string | null) => void }) {
@@ -168,7 +168,7 @@ function Burndown({ sprint, tasks, today }: { sprint: Sprint; tasks: Task[]; tod
                 ))}
               </div>
               {point && (
-                <span className={`pointer-events-none absolute top-2 z-10 rounded-lg bg-ink px-3 py-2 text-xs whitespace-nowrap text-white ${active! > days.length / 2 ? "-translate-x-[calc(100%+0.5rem)]" : "translate-x-2"}`} style={{ left: `${px(active!)}%` }}>
+                <span className={`pointer-events-none absolute top-2 z-10 rounded-lg bg-ink px-3 py-2 text-xs whitespace-nowrap text-surface ${active! > days.length / 2 ? "-translate-x-[calc(100%+0.5rem)]" : "translate-x-2"}`} style={{ left: `${px(active!)}%` }}>
                   <strong className="block text-sm">{point.open === null ? "Not yet" : count(point.open, "open task")}</strong>
                   Even pace: {point.ideal.toFixed(1)}<br />{longDay(point.day)}
                 </span>
