@@ -7,17 +7,39 @@ import { Board } from "./Board";
 import { Dashboard } from "./Dashboard";
 import { NewTask } from "./NewTask";
 import { Notifications } from "./Notifications";
+import { QuickSearch, SEARCH_KEYS } from "./QuickSearch";
 import { go, useRoute } from "./router";
 import { Sprints } from "./Sprints";
 import { Join, Start } from "./Start";
 import { TaskPanel } from "./TaskPanel";
 import { TeamPage } from "./TeamPage";
-import { ThemeButton } from "./ThemeButton";
+import { switchTheme, ThemeButton } from "./ThemeButton";
 import { Timeline } from "./Timeline";
 import { Avatar, ErrorNote, Icon } from "./ui";
 import { useProject } from "./useProject";
 
 const VIEWS = [["board", "Board"], ["timeline", "Timeline"], ["sprints", "Sprints"], ["dashboard", "Dashboard"]] as const;
+
+/** Single-key shortcuts must not fire while someone types, or while a window is open. */
+const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+function useShortcuts(keys: Record<string, (() => void) | undefined>, toggleSearch: () => void) {
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        return toggleSearch();
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.isComposing || typing(e.target) || document.querySelector("dialog[open]")) return;
+      const run = keys[e.key.toLowerCase()];
+      if (!run) return;
+      e.preventDefault();
+      run();
+    };
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  });
+}
 
 export function App() {
   const route = useRoute();
@@ -95,10 +117,16 @@ function Workspace({ id, view, taskId, session, reloadSession, menu }: Workspace
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [adding, setAdding] = useState<Status | null>(null);
   const [chat, setChat] = useState(false);
+  const [search, setSearch] = useState(false);
   const { data } = api;
   const openTask = (task: string) => go(`/p/${id}/${view}?task=${task}`);
   const closeTask = () => go(`/p/${id}/${view}`);
   const task = data?.tasks.find((t) => t.id === taskId);
+  const addTask = data && canEdit(data.role) ? () => setAdding("todo") : undefined;
+  useShortcuts(
+    { "/": () => setSearch(true), n: addTask, ...Object.fromEntries(VIEWS.map(([name], i) => [String(i + 1), () => go(`/p/${id}/${name}`)])) },
+    () => data && setSearch((open) => !open),
+  );
 
   if (api.lost) return <div className="flex-1 p-6"><ErrorNote action={{ label: "Go to my projects", run: () => void reloadSession().then(() => go("/")) }}>{api.error}</ErrorNote></div>;
   if (!data) return <div className="flex-1 p-6 text-center text-sm text-muted">{api.error ? <ErrorNote action={{ label: "Try again", run: () => void api.load() }}>{api.error}</ErrorNote> : "Loading the project…"}</div>;
@@ -115,6 +143,9 @@ function Workspace({ id, view, taskId, session, reloadSession, menu }: Workspace
               <p className="truncate text-sm text-muted max-sm:hidden">{data.project.goal}</p>
             </div>
             {others.length > 0 && <div aria-label="Online now" role="group" className="flex gap-1">{others.slice(0, 4).map((m) => <Avatar key={m.id} name={m.name} online />)}{others.length > 4 && <span className="self-center text-xs text-muted">+{others.length - 4}</span>}</div>}
+            <button onClick={() => setSearch(true)} aria-label="Search" aria-keyshortcuts="Meta+K Control+K /" title={`Search (${SEARCH_KEYS})`} className="btn-quiet font-normal text-muted max-sm:px-3 sm:w-44 sm:justify-start lg:w-56">
+              <Icon name="search" /> <span className="flex-1 text-left max-sm:hidden">Search</span> <kbd className="rounded border border-line px-1 font-sans text-xs max-sm:hidden">{SEARCH_KEYS}</kbd>
+            </button>
             <Notifications signal={signal} />
             <button onClick={() => setChat(!chat)} aria-expanded={chat} aria-label="Ask AI" className="btn-quiet max-sm:px-3"><Icon name="spark" /> <span className="max-sm:hidden">Ask AI</span></button>
             {canEdit(data.role) && <button onClick={() => setAdding("todo")} aria-label="Add task" className="btn-main max-sm:px-3"><Icon name="plus" /> <span className="max-sm:hidden">Add task</span></button>}
@@ -134,6 +165,15 @@ function Workspace({ id, view, taskId, session, reloadSession, menu }: Workspace
             : <Board api={api} data={data} filters={filters} setFilters={setFilters} onOpen={openTask} onAdd={setAdding} />}
         </main>
       </div>
+      {search && (
+        <QuickSearch
+          data={data}
+          session={session}
+          views={VIEWS}
+          actions={{ openTask, go, addTask, askAi: () => setChat(true), switchTheme }}
+          onClose={() => setSearch(false)}
+        />
+      )}
       {chat && <Assistant api={api} data={data} onClose={() => setChat(false)} />}
       {adding && <NewTask data={data} status={adding} onCreate={api.create} onClose={() => setAdding(null)} />}
       {task && <TaskPanel key={task.id} api={api} data={data} task={task} userId={session.user!.id} onOpen={openTask} onClose={closeTask} />}

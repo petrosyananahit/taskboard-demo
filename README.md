@@ -11,6 +11,7 @@ Project management for a small team and its clients: a board, a timeline, sprint
 - **Live updates:** everyone sees changes without a refresh, who is online, and notifications.
 - **Timeline:** drag a task and the tasks that wait for it move too.
 - **Sprints and dashboard:** progress against an even pace, late tasks, and open work per person.
+- **Quick search:** Cmd+K (Ctrl+K) or `/` finds any task by words or number, opens views and projects, and runs actions. `N` adds a task, `1`–`4` switch views.
 - **Light and dark theme:** follows the device, or the visitor chooses.
 - **AI assistant:** answers questions about the project, writes a client report, and suggests new tasks or changes. Nothing is saved until a person approves it.
 

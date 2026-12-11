@@ -116,7 +116,32 @@ export function matches(t: Task, f: Filters, today: string, projectKey: string):
   return true;
 }
 
-export const isDueSoon = (t: Task, today: string) => t.status !== "done" && t.dueDate !== null && t.dueDate >= today && daysBetween(today, t.dueDate) <= 7;
+/**
+ * Tasks for the quick search, best first: the task's key or number, then titles that start with the text,
+ * then a word that starts with it, then the text anywhere, then all its words anywhere. Open tasks before finished ones.
+ */
+export function searchTasks(tasks: Task[], text: string, projectKey: string, limit = 8): Task[] {
+  const q = text.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!q) return [];
+  const words = q.split(" ");
+  const score = (t: Task) => {
+    const title = t.title.toLowerCase();
+    if (taskKey(projectKey, t).toLowerCase() === q.replace(" ", "-") || String(t.number) === q.replace(/^#/, "")) return 0;
+    if (title.startsWith(q)) return 1;
+    if (title.includes(" " + q)) return 2;
+    if (title.includes(q)) return 3;
+    if (words.every((w) => title.includes(w))) return 4;
+    return null;
+  };
+  return tasks
+    .map((t) => ({ t, s: score(t) }))
+    .filter((r): r is { t: Task; s: number } => r.s !== null)
+    .sort((a, b) => a.s - b.s || Number(a.t.status === "done") - Number(b.t.status === "done") || a.t.number - b.t.number)
+    .slice(0, limit)
+    .map((r) => r.t);
+}
+
+export const isDueSoon =(t: Task, today: string) => t.status !== "done" && t.dueDate !== null && t.dueDate >= today && daysBetween(today, t.dueDate) <= 7;
 
 /** Reads "1h 30m", "1.5h", "90m" or "90" (minutes). */
 export function parseMinutes(text: string): number | null {

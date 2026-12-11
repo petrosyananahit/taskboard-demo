@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseChat, parseNewTask, parsePatch } from "../shared/parse";
-import { changeTask, describeChanges, formatMinutes, makesCircle, matches, parseMinutes, positionFor, reschedule, type ProjectState } from "../shared/rules";
+import { changeTask, describeChanges, formatMinutes, makesCircle, matches, parseMinutes, positionFor, reschedule, searchTasks, type ProjectState } from "../shared/rules";
 import { getBurndown, getRisks, getStats } from "../shared/stats";
 import { NO_FILTERS, type Task } from "../shared/types";
 
@@ -52,6 +52,34 @@ describe("changing a task", () => {
       { field: "person", from: null, to: "Maya" }, { field: "labels", from: null, to: "Bug" }, { field: "description", from: null, to: null },
     ]);
     expect(describeChanges(state([before]), before, { ...before, position: 9 })).toEqual([]);
+  });
+});
+
+describe("quick search", () => {
+  const tasks = [
+    task("t1", { title: "Fix the basket total" }),
+    task("t2", { title: "Basket page design", status: "done" }),
+    task("t3", { title: "Basket page design review" }),
+    task("t12", { title: "Write the release notes" }),
+    task("t5", { title: "Order total in the basket" }),
+  ];
+  const titles = (text: string) => searchTasks(tasks, text, "HC").map((t) => t.title);
+  it("finds a task by its key or number first", () => {
+    expect(titles("HC-12")[0]).toBe("Write the release notes");
+    expect(titles("hc 12")[0]).toBe("Write the release notes");
+    expect(titles("#12")[0]).toBe("Write the release notes");
+    expect(titles("12")[0]).toBe("Write the release notes");
+  });
+  it("puts titles that start with the text first, open tasks before finished ones", () => {
+    expect(titles("basket")).toEqual(["Basket page design review", "Basket page design", "Fix the basket total", "Order total in the basket"]);
+  });
+  it("finds all the words in any order, ignoring case and extra spaces", () => {
+    expect(titles("  TOTAL   basket ")).toEqual(["Fix the basket total", "Order total in the basket"]);
+    expect(titles("basket notes")).toEqual([]);
+  });
+  it("returns nothing for empty text and keeps to the limit", () => {
+    expect(titles("   ")).toEqual([]);
+    expect(searchTasks(tasks, "e", "HC", 2)).toHaveLength(2);
   });
 });
 
